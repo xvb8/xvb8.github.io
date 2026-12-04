@@ -1,0 +1,785 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Chunkwise Timer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: saved-sessions rail on the left, one working pane (Plan or Run) on the right; stacks on phones. */
+:root {
+  --bg: #EDF0F3; --surface: #FFFFFF; --sunk: #F5F7F9; --ink: #18212B; --muted: #5B6775; --line: #D3DAE1;
+  --tomato: #CF4528; --tomato-ink: #FFFFFF; --tomato-soft: #F7E0DA;
+  --sage: #3F8565; --sage-soft: #DAEBE2; --deep: #2C6C84; --deep-soft: #D6E7EE;
+  --warn: #9A6212; --warn-soft: #F6EBD6;
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --r: 10px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11151A; --surface: #191F26; --sunk: #151A20; --ink: #E6EBF0; --muted: #94A0AD; --line: #2B343E;
+  --tomato: #EE6A4D; --tomato-ink: #1A0D09; --tomato-soft: #3A231D;
+  --sage: #6DB591; --sage-soft: #1C3028; --deep: #5BA8C3; --deep-soft: #1A2D35;
+  --warn: #E0A955; --warn-soft: #33281A; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11151A; --surface: #191F26; --sunk: #151A20; --ink: #E6EBF0; --muted: #94A0AD; --line: #2B343E;
+  --tomato: #EE6A4D; --tomato-ink: #1A0D09; --tomato-soft: #3A231D;
+  --sage: #6DB591; --sage-soft: #1C3028; --deep: #5BA8C3; --deep-soft: #1A2D35;
+  --warn: #E0A955; --warn-soft: #33281A; color-scheme: dark }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--body); }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 20px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header.top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+.brand { font: 700 1.6rem/1 var(--display); letter-spacing: -0.02em; margin: 0; display: flex; align-items: center; gap: 10px; }
+.brand-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--tomato); box-shadow: 18px 0 0 var(--sage), 36px 0 0 var(--tomato); margin-right: 36px; }
+.sync { color: var(--muted); font-size: 0.82rem; }
+
+.app { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 800px) { .app { grid-template-columns: minmax(0, 1fr); } }
+
+/* Sessions rail */
+.rail { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.rail h2, .pane h2.eyebrow { font: 600 0.72rem/1 var(--body); letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); margin: 6px 2px; }
+.session-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+@media (max-width: 800px) { .session-list { max-height: 240px; overflow-y: auto; } }
+.session-item { width: 100%; text-align: left; background: transparent; border: 1px solid transparent; border-radius: var(--r); padding: 10px 12px; color: inherit; font: inherit; cursor: pointer; display: grid; gap: 2px; }
+.session-item:hover { background: var(--surface); border-color: var(--line); }
+.session-item[aria-current="true"] { background: var(--surface); border-color: var(--tomato); }
+.session-item .nm { font-weight: 600; overflow-wrap: anywhere; }
+.session-item .meta { color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.empty-note { color: var(--muted); font-size: 0.85rem; padding: 4px 2px; }
+
+/* Buttons & inputs */
+button { font: inherit; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 8px; padding: 9px 14px; font-weight: 600; cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--tomato); border-color: var(--tomato); color: var(--tomato-ink); }
+.btn.primary:hover { filter: brightness(1.06); }
+.btn.ghost { background: transparent; }
+.btn.danger { color: var(--tomato); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; filter: none; }
+.btn.small { padding: 5px 10px; font-size: 0.85rem; }
+:focus-visible { outline: 2px solid var(--deep); outline-offset: 2px; }
+input[type="text"], input[type="number"] { font: inherit; color: var(--ink); background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; width: 100%; min-width: 0; }
+input[type="number"] { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+input:focus { border-color: var(--deep); outline: none; box-shadow: 0 0 0 3px var(--deep-soft); }
+
+/* Pane */
+.pane { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px; min-width: 0; }
+@media (max-width: 480px) { .pane { padding: 16px; } }
+.tabs { display: flex; gap: 4px; background: var(--sunk); border: 1px solid var(--line); border-radius: 9px; padding: 3px; width: fit-content; margin-bottom: 18px; }
+.tab { border: 0; background: transparent; color: var(--muted); padding: 6px 14px; border-radius: 6px; font-weight: 600; cursor: pointer; }
+.tab[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+.tab:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.name-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 18px; }
+#s-name { font: 700 1.5rem/1.2 var(--display); letter-spacing: -0.01em; background: transparent; border-color: transparent; padding: 4px 6px; margin-left: -6px; flex: 1 1 240px; }
+#s-name:hover { border-color: var(--line); }
+.badge { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); }
+.badge.saved { background: var(--sage-soft); color: var(--sage); }
+
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+.field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.field label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+.field .hint { font-size: 0.78rem; color: var(--muted); min-height: 1.2em; }
+.field.wide { grid-column: span 2; }
+@media (max-width: 480px) { .field.wide { grid-column: auto; } }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { font: 500 0.78rem var(--mono); border: 1px solid var(--line); background: var(--sunk); color: var(--ink); border-radius: 999px; padding: 2px 9px; cursor: pointer; }
+.chip[aria-pressed="true"] { border-color: var(--tomato); background: var(--tomato-soft); }
+
+.calc { margin: 20px 0; padding: 14px 16px; border-radius: var(--r); background: var(--sunk); border: 1px solid var(--line); display: grid; gap: 6px; }
+.calc .big { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: baseline; }
+.calc .stat b { font: 700 1.35rem var(--display); }
+.calc .stat span { color: var(--muted); font-size: 0.82rem; margin-left: 4px; }
+.calc .formula { font: 0.82rem/1.5 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.msg { font-size: 0.85rem; padding: 8px 12px; border-radius: 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.msg.warn { background: var(--warn-soft); color: var(--warn); }
+.msg.ok { background: var(--sage-soft); color: var(--sage); }
+
+.tasks-head, .task-row { display: grid; grid-template-columns: minmax(0, 1fr) 118px 64px 34px; gap: 8px; align-items: center; }
+.tasks-head { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 0 2px 6px; border-bottom: 1px solid var(--line); }
+.tasks-head .num, .task-row .mins { text-align: right; }
+.variable.tasks-head, .variable .task-row { grid-template-columns: minmax(0, 1fr) 72px 118px 56px 34px; }
+@media (max-width: 520px) {
+  .variable.tasks-head, .variable .task-row { grid-template-columns: minmax(0, 1fr) 60px 104px 34px; }
+  .variable .mins, .variable.tasks-head .num { display: none; }
+}
+.var-toggle { margin-left: 0; color: var(--ink); font-weight: 500; }
+.task-list { display: flex; flex-direction: column; }
+.task-row { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.stepper { display: grid; grid-template-columns: 30px minmax(0,1fr) 30px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--sunk); }
+.stepper button { border: 0; background: transparent; color: var(--ink); cursor: pointer; font-weight: 700; }
+.stepper button:hover { background: var(--line); }
+.stepper input { border: 0; border-radius: 0; text-align: center; padding: 7px 2px; background: transparent; -moz-appearance: textfield; }
+.stepper input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.mins { font: 0.85rem var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.icon-btn { width: 32px; height: 32px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--muted); cursor: pointer; font-size: 1.1rem; line-height: 1; }
+.icon-btn:hover { border-color: var(--line); color: var(--tomato); }
+.under-table { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; margin: 12px 0 0; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+.actions .grp { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* Run */
+.now { display: grid; gap: 4px; justify-items: start; }
+.now-kind { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; display: flex; align-items: center; gap: 8px; }
+.now-kind::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+.k-work { color: var(--tomato); } .k-short { color: var(--sage); } .k-long { color: var(--deep); } .k-done { color: var(--muted); }
+#now-label { font: 700 clamp(1.4rem, 4vw, 2rem)/1.15 var(--display); margin: 0; letter-spacing: -0.01em; overflow-wrap: anywhere; text-wrap: balance; }
+.label-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.picker { margin-top: 10px; padding: 14px; border: 1px dashed var(--tomato); border-radius: var(--r); background: var(--tomato-soft); width: 100%; display: grid; gap: 10px; }
+.picker-note { margin: 0; font-size: 0.88rem; font-weight: 500; }
+.picker-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+.pick { text-align: left; display: grid; gap: 2px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; min-width: 0; }
+.pick:hover { border-color: var(--tomato); }
+.pick-nm { font-weight: 600; overflow-wrap: anywhere; }
+.pick-left { font: 0.78rem var(--mono); color: var(--muted); }
+.q .lbl.unpicked { color: var(--muted); font-style: italic; }
+.clock { font: 700 clamp(3.6rem, 15vw, 7.5rem)/1 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -0.04em; margin: 8px 0 4px; }
+.run-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+.run-controls .btn.primary { min-width: 110px; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--muted); margin-left: 4px; cursor: pointer; }
+
+.timeline-wrap { margin: 26px 0 8px; }
+.timeline { display: flex; gap: 2px; height: 34px; border-radius: 8px; overflow: hidden; }
+.seg { position: relative; min-width: 3px; background: var(--seg-soft); cursor: pointer; border: 0; padding: 0; }
+.seg .fill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--seg); }
+.seg.done .fill { width: 100%; opacity: 0.55; }
+.seg.current { outline: 2px solid var(--ink); outline-offset: -2px; z-index: 1; }
+.seg.work { --seg: var(--tomato); --seg-soft: var(--tomato-soft); }
+.seg.short { --seg: var(--sage); --seg-soft: var(--sage-soft); }
+.seg.long { --seg: var(--deep); --seg-soft: var(--deep-soft); }
+.timeline-meta { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 0.8rem; color: var(--muted); margin-top: 8px; font-variant-numeric: tabular-nums; }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; }
+.legend span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; background: var(--c); }
+
+.queue { list-style: none; margin: 18px 0 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.q { display: grid; grid-template-columns: 70px 12px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); font-size: 0.9rem; }
+.q .t { font: 0.82rem var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.q .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.q .lbl { overflow-wrap: anywhere; }
+.q .lbl small { color: var(--muted); margin-left: 6px; }
+.q .d { font: 0.82rem var(--mono); color: var(--muted); }
+.q.break .lbl { color: var(--muted); }
+.q.done { opacity: 0.45; } .q.done .lbl { text-decoration: line-through; }
+.q.current { background: var(--sunk); border-radius: 6px; font-weight: 600; }
+.q.work { --c: var(--tomato); } .q.short { --c: var(--sage); } .q.long { --c: var(--deep); }
+@media (prefers-reduced-motion: no-preference) { .seg .fill { transition: width 0.25s linear; } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <h1 class="brand"><span class="brand-dot" aria-hidden="true"></span>Chunkwise</h1>
+    <span class="sync" id="sync">Sessions are saved in this browser.</span>
+  </header>
+
+  <div class="app">
+    <aside class="rail" aria-label="Sessions">
+      <button class="btn primary" id="new-session" type="button">+ New session</button>
+      <h2>Saved sessions</h2>
+      <ul class="session-list" id="session-list"></ul>
+    </aside>
+
+    <main class="pane">
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" id="tab-plan" aria-selected="true" type="button">Plan</button>
+        <button class="tab" role="tab" id="tab-run" aria-selected="false" type="button">Timer</button>
+      </div>
+
+      <section id="plan-view">
+        <div class="name-row">
+          <input type="text" id="s-name" placeholder="Name this session" aria-label="Session name" maxlength="80">
+          <span class="badge" id="s-badge">Example</span>
+        </div>
+
+        <div class="fields">
+          <div class="field">
+            <label for="f-work">Focus time (min, excl. breaks)</label>
+            <input type="number" id="f-work" min="1" max="1440" step="1">
+            <span class="hint" id="h-work"></span>
+          </div>
+          <div class="field wide">
+            <label for="f-chunk" id="l-chunk">Chunk length (min)</label>
+            <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+              <input type="number" id="f-chunk" min="1" max="240" step="1" style="width:90px">
+              <div class="chips" id="chunk-chips"></div>
+            </div>
+            <label class="toggle var-toggle"><input type="checkbox" id="f-variable"> Variable chunk length</label>
+            <span class="hint" id="h-chunk">One chunk is one pomodoro.</span>
+          </div>
+          <div class="field">
+            <label for="f-short">Short break (min)</label>
+            <input type="number" id="f-short" min="0" max="120" step="1">
+          </div>
+          <div class="field">
+            <label for="f-long">Long break (min)</label>
+            <input type="number" id="f-long" min="0" max="240" step="1">
+          </div>
+          <div class="field">
+            <label for="f-every">Long break after every</label>
+            <input type="number" id="f-every" min="1" max="20" step="1">
+            <span class="hint">chunks</span>
+          </div>
+        </div>
+
+        <div class="calc" id="calc" aria-live="polite"></div>
+
+        <h2 class="eyebrow">What you'll work on</h2>
+        <p class="hint" style="margin:0 2px 10px;color:var(--muted);font-size:0.85rem">Row order doesn't matter. When each focus chunk starts, you choose which task it goes to.</p>
+        <div class="tasks-head" id="tasks-head"></div>
+        <div class="task-list" id="task-list"></div>
+        <div class="under-table">
+          <button class="btn small" id="add-task" type="button">+ Add row</button>
+          <div id="assign-msg"></div>
+        </div>
+
+        <div class="actions">
+          <div class="grp">
+            <button class="btn" id="save" type="button">Save</button>
+            <button class="btn ghost danger" id="delete" type="button" hidden>Delete</button>
+          </div>
+          <button class="btn primary" id="build" type="button">Build queue →</button>
+        </div>
+      </section>
+
+      <section id="run-view" hidden>
+        <div class="now">
+          <div class="now-kind k-work" id="now-kind">Focus</div>
+          <div class="label-row"><h2 id="now-label">–</h2><button class="btn small ghost" id="change-task" type="button" hidden>Change task</button></div>
+          <div class="picker" id="picker" hidden></div>
+          <div class="clock" id="clock" role="timer" aria-live="off">25:00</div>
+          <div class="run-controls">
+            <button class="btn primary" id="start" type="button">Start</button>
+            <button class="btn" id="skip" type="button">Skip</button>
+            <button class="btn ghost" id="restart-block" type="button">Restart block</button>
+            <label class="toggle"><input type="checkbox" id="auto-next" checked> Auto-start next block</label>
+          </div>
+        </div>
+        <div class="timeline-wrap">
+          <div class="timeline" id="timeline" aria-label="Session timeline"></div>
+          <div class="timeline-meta">
+            <div class="legend">
+              <span style="--c:var(--tomato)">Focus</span>
+              <span style="--c:var(--sage)">Short break</span>
+              <span style="--c:var(--deep)">Long break</span>
+            </div>
+            <span id="ends"></span>
+          </div>
+        </div>
+        <ol class="queue" id="queue"></ol>
+        <div class="actions">
+          <button class="btn ghost" id="back-plan" type="button">← Edit plan</button>
+          <button class="btn" id="reset-session" type="button">Restart session</button>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (s) => document.querySelector(s);
+  function h(tag, props, ...kids) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (k === "class") el.className = v;
+      else if (k === "text") el.textContent = v;
+      else if (k === "value") el.value = v;
+      else if (k === "style") el.setAttribute("style", v);
+      else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+      else if (v === true) el.setAttribute(k, "");
+      else if (v !== false && v != null) el.setAttribute(k, v);
+    }
+    for (const c of kids.flat()) { if (c == null || c === false) continue; el.append(c.nodeType ? c : document.createTextNode(String(c))); }
+    return el;
+  }
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const int = (v, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : d; };
+  function fmtDur(min) { min = Math.round(min); const hh = Math.floor(min / 60), mm = min % 60; return hh ? (mm ? `${hh} h ${mm} min` : `${hh} h`) : `${mm} min`; }
+  function fmtClock(sec) { sec = Math.max(0, Math.round(sec)); const hh = Math.floor(sec / 3600), mm = Math.floor(sec % 3600 / 60), ss = sec % 60; const p = (n) => String(n).padStart(2, "0"); return hh ? `${hh}:${p(mm)}:${p(ss)}` : `${p(mm)}:${p(ss)}`; }
+  const fmtTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const newId = () => "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  // ---------- Storage: account (db) when available, this browser otherwise ----------
+  const LS = "chunkwise.sessions.v1";
+  let sessions = {};
+  try { sessions = JSON.parse(localStorage.getItem(LS) || "{}") || {}; } catch { sessions = {}; }
+  const lsSave = () => { try { localStorage.setItem(LS, JSON.stringify(sessions)); } catch {} };
+  let dbCol = null; const chains = {};
+  const setSync = (t) => { $("#sync").textContent = t; };
+  function queueWrite(id, fn) {
+    if (!dbCol) return;
+    chains[id] = (chains[id] || Promise.resolve()).then(fn).catch((e) => {
+      setSync(e && e.code === "quota_exceeded" ? "Account storage is full. Delete old sessions to keep saving." : "Couldn't save to your account. This browser still has a copy.");
+    });
+  }
+  function persist(s) { sessions[s.id] = clone(s); lsSave(); renderSessions(); queueWrite(s.id, () => dbCol.doc(s.id).set(clone(s))); }
+  function removeSession(id) { delete sessions[id]; lsSave(); renderSessions(); queueWrite(id, () => dbCol.doc(id).delete()); }
+
+  (async () => {
+    try {
+      if (!window.claude || !window.claude.use) return;
+      const db = await window.claude.use("db"); if (!db) return;
+      const user = await window.claude.use("user"); const uid = user ? await user.id() : null; if (!uid) return;
+      const col = db.collection("data/users/" + uid);
+      dbCol = col; setSync("Loading your saved sessions…");
+      const timer = setTimeout(() => setSync("Can't reach your account yet. Showing this browser's copy."), 10000);
+      let synced = false;
+      col.onSnapshot((snap) => {
+        const remote = {};
+        snap.docs.forEach((d) => { const v = d.data(); if (v && v.tasks) remote[d.id] = clone(v); });
+        if (!synced && !snap.metadata.fromCache) {
+          synced = true; clearTimeout(timer); setSync("Sessions are saved to your account.");
+          for (const [id, s] of Object.entries(sessions)) if (!remote[id]) { remote[id] = s; queueWrite(id, () => col.doc(id).set(clone(s))); }
+        }
+        sessions = synced ? remote : Object.assign({}, sessions, remote);
+        lsSave(); renderSessions();
+        if (draft.id && !sessions[draft.id] && synced && !run.running) { draft.id = null; markDirty(); }
+      }, () => { clearTimeout(timer); dbCol = null; setSync("Sessions are saved in this browser."); });
+    } catch {}
+  })();
+
+  // ---------- Model ----------
+  const example = () => ({ id: null, example: true, name: "Saturday study block", work: 200, chunk: 25, shortBreak: 5, longBreak: 15, longEvery: 4,
+    tasks: [{ name: "Essay draft", chunks: 3 }, { name: "Reading notes", chunks: 2 }, { name: "Problem set", chunks: 3 }] });
+  const blank = () => ({ id: null, name: "", work: 100, chunk: 25, shortBreak: 5, longBreak: 15, longEvery: 4, tasks: [{ name: "", chunks: 4 }] });
+  let draft = example();
+  let dirty = false;
+
+  // Minutes per chunk for a task: its own length when variable lengths are on, the session's otherwise.
+  const lenOf = (s, t) => s.variable ? Math.max(0, int(t.len, int(s.chunk, 0))) : Math.max(0, int(s.chunk, 0));
+  function calc(s) {
+    const work = Math.max(0, int(s.work, 0)), chunk = Math.max(0, int(s.chunk, 0));
+    if (s.variable) {
+      const every = Math.max(1, int(s.longEvery, 4));
+      const assigned = s.tasks.reduce((a, t) => a + Math.max(0, int(t.chunks, 0)), 0);
+      const assignedMin = s.tasks.reduce((a, t) => a + Math.max(0, int(t.chunks, 0)) * lenOf(s, t), 0);
+      const lensOk = s.tasks.every((t) => int(t.chunks, 0) === 0 || lenOf(s, t) > 0);
+      const gaps = Math.max(0, assigned - 1), longs = Math.floor(gaps / every), shorts = gaps - longs;
+      const total = assignedMin + shorts * int(s.shortBreak, 0) + longs * int(s.longBreak, 0);
+      return { variable: true, work, chunk, multiple: true, needed: assigned, assigned, assignedMin, lensOk, n: assigned, shorts, longs, total, every,
+        valid: work > 0 && assigned > 0 && lensOk && assignedMin === work };
+    }
+    const multiple = work > 0 && chunk > 0 && work % chunk === 0;
+    const needed = multiple ? work / chunk : null;
+    const assigned = s.tasks.reduce((a, t) => a + Math.max(0, int(t.chunks, 0)), 0);
+    const n = needed ?? (chunk > 0 ? Math.floor(work / chunk) : 0);
+    const gaps = Math.max(0, n - 1), every = Math.max(1, int(s.longEvery, 4));
+    const longs = Math.floor(gaps / every), shorts = gaps - longs;
+    const total = n * chunk + shorts * int(s.shortBreak, 0) + longs * int(s.longBreak, 0);
+    return { work, chunk, multiple, needed, assigned, n, shorts, longs, total, every,
+      valid: multiple && assigned === needed && s.tasks.every((t) => int(t.chunks, 0) >= 0) };
+  }
+
+  function buildQueue(s) {
+    // Focus blocks are open slots; the task for each one is picked when it starts.
+    const q = []; const c = calc(s);
+    for (let k = 1; k <= c.needed; k++) {
+      q.push({ type: "work", label: "Focus", slot: k - 1, min: c.variable ? Math.round(c.assignedMin / c.n) : c.chunk });
+      if (k < c.needed) {
+        const long = k % c.every === 0;
+        q.push({ type: long ? "long" : "short", label: long ? "Long break" : "Short break", min: int(long ? s.longBreak : s.shortBreak, 0) });
+      }
+    }
+    return q.filter((b) => b.min > 0);
+  }
+  const sigOf = (q, s) => JSON.stringify([!!s.variable, q.map((b) => [b.type, b.min]), s.tasks.map((t) => [t.name, int(t.chunks, 0), lenOf(s, t)])]);
+  const taskName = (t) => (t && t.name.trim()) || "Untitled task";
+
+  // ---------- Sessions rail ----------
+  function renderSessions() {
+    const list = $("#session-list"); list.replaceChildren();
+    const arr = Object.values(sessions).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    if (!arr.length) { list.append(h("li", { class: "empty-note", text: "No saved sessions yet. Save a plan and it shows up here." })); return; }
+    for (const s of arr) {
+      const c = calc(s); const q = buildQueue(s); const p = s.progress && s.progress.sig === sigOf(q, s) ? s.progress : null;
+      const status = p ? (p.index >= q.length ? " · finished" : ` · block ${p.index + 1}/${q.length}`) : "";
+      list.append(h("li", {}, h("button", { class: "session-item", type: "button", "aria-current": String(draft.id === s.id),
+        onclick: () => openSession(s.id) },
+        h("span", { class: "nm", text: s.name || "Untitled session" }),
+        h("span", { class: "meta", text: `${fmtDur(c.work)} focus · ${c.n} chunks${status}` }))));
+    }
+  }
+
+  // ---------- Plan view ----------
+  const F = { name: $("#s-name"), work: $("#f-work"), chunk: $("#f-chunk"), short: $("#f-short"), long: $("#f-long"), every: $("#f-every"), variable: $("#f-variable") };
+  function fillFields() {
+    F.name.value = draft.name; F.work.value = draft.work; F.chunk.value = draft.chunk;
+    F.short.value = draft.shortBreak; F.long.value = draft.longBreak; F.every.value = draft.longEvery;
+    F.variable.checked = !!draft.variable;
+    renderTasks(); refreshPlan();
+  }
+  function markDirty() { dirty = true; draft.example = false; refreshPlan(); }
+  F.name.addEventListener("input", () => { draft.name = F.name.value; markDirty(); });
+  F.work.addEventListener("input", () => { draft.work = int(F.work.value, 0); markDirty(); });
+  F.chunk.addEventListener("input", () => { draft.chunk = int(F.chunk.value, 0); markDirty(); });
+  F.short.addEventListener("input", () => { draft.shortBreak = int(F.short.value, 0); markDirty(); });
+  F.long.addEventListener("input", () => { draft.longBreak = int(F.long.value, 0); markDirty(); });
+  F.every.addEventListener("input", () => { draft.longEvery = Math.max(1, int(F.every.value, 1)); markDirty(); });
+  F.variable.addEventListener("change", () => {
+    draft.variable = F.variable.checked;
+    if (draft.variable) draft.tasks.forEach((t) => { if (!int(t.len, 0)) t.len = int(draft.chunk, 25) || 25; });
+    renderTasks(); markDirty();
+  });
+
+  const chips = $("#chunk-chips");
+  [15, 25, 30, 45, 50].forEach((m) => chips.append(h("button", { class: "chip", type: "button", "data-m": m, "aria-pressed": "false", text: m,
+    onclick: () => { draft.chunk = m; F.chunk.value = m; markDirty(); } })));
+
+  function renderTasks() {
+    const list = $("#task-list"); list.replaceChildren();
+    const v = !!draft.variable, head = $("#tasks-head");
+    head.classList.toggle("variable", v); list.classList.toggle("variable", v);
+    head.replaceChildren(h("span", { text: "Name" }), v ? h("span", { text: "Length" }) : null, h("span", { text: "Chunks" }), h("span", { class: "num", text: "Min" }), h("span"));
+    draft.tasks.forEach((t, i) => {
+      const lenIn = v ? h("input", { type: "number", id: `task-len-${i}`, min: "1", max: "240", value: lenOf(draft, t), "aria-label": `Task ${i + 1} minutes per chunk`,
+        oninput: (e) => { t.len = Math.max(0, int(e.target.value, 0)); markDirty(); } }) : null;
+      const nameIn = h("input", { type: "text", id: `task-name-${i}`, value: t.name, placeholder: `Task ${i + 1}`, "aria-label": `Task ${i + 1} name`, maxlength: "80",
+        oninput: (e) => { t.name = e.target.value; markDirty(); } });
+      const cnt = h("input", { type: "number", id: `task-chunks-${i}`, min: "0", max: "200", value: t.chunks, "aria-label": `Task ${i + 1} chunks`,
+        oninput: (e) => { t.chunks = Math.max(0, int(e.target.value, 0)); markDirty(); } });
+      const step = (d) => { t.chunks = Math.max(0, int(t.chunks, 0) + d); cnt.value = t.chunks; markDirty(); };
+      list.append(h("div", { class: "task-row" }, nameIn, lenIn,
+        h("div", { class: "stepper" }, h("button", { type: "button", "aria-label": "One fewer chunk", text: "−", onclick: () => step(-1) }), cnt,
+          h("button", { type: "button", "aria-label": "One more chunk", text: "+", onclick: () => step(1) })),
+        h("span", { class: "mins", "data-i": i }),
+        h("button", { class: "icon-btn", type: "button", "aria-label": `Remove task ${i + 1}`, text: "×", disabled: draft.tasks.length === 1,
+          onclick: () => { draft.tasks.splice(i, 1); renderTasks(); markDirty(); } })));
+    });
+  }
+  $("#add-task").addEventListener("click", () => {
+    const c = calc(draft); const left = c.needed != null ? Math.max(0, c.needed - c.assigned) : 1;
+    draft.tasks.push(draft.variable ? { name: "", chunks: 1, len: int(draft.chunk, 25) || 25 } : { name: "", chunks: left || 1 }); renderTasks(); markDirty();
+    const el = document.getElementById(`task-name-${draft.tasks.length - 1}`); if (el) el.focus();
+  });
+
+  function refreshPlan() {
+    const c = calc(draft);
+    chips.querySelectorAll(".chip").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.m === c.chunk)));
+    $("#h-work").textContent = c.work ? fmtDur(c.work) + " of focus" : "";
+    $("#l-chunk").textContent = c.variable ? "Default chunk length (min)" : "Chunk length (min)";
+    $("#h-chunk").textContent = c.variable ? "Used for new rows. Set each task's length in the table." : "One chunk is one pomodoro.";
+    document.querySelectorAll(".mins").forEach((m) => { const t = draft.tasks[+m.dataset.i]; if (t) m.textContent = int(t.chunks, 0) * lenOf(draft, t); });
+
+    const calcEl = $("#calc"); calcEl.replaceChildren();
+    if (c.variable && c.n === 0) {
+      calcEl.append(h("div", { class: "msg warn", text: "Give at least one task a chunk to see the session length." }));
+    } else if (!c.multiple) {
+      const lo = c.chunk ? Math.floor(c.work / c.chunk) * c.chunk : 0, hi = c.chunk ? lo + c.chunk : 0;
+      const fix = (v) => h("button", { class: "btn small", type: "button", text: `Use ${v} min`, onclick: () => { draft.work = v; F.work.value = v; markDirty(); } });
+      calcEl.append(h("div", { class: "msg warn" }, c.chunk ? `Focus time must be a multiple of the ${c.chunk}-minute chunk.` : "Set a chunk length above 0.",
+        c.chunk && lo > 0 ? fix(lo) : null, c.chunk ? fix(hi) : null));
+    } else {
+      calcEl.append(
+        h("div", { class: "big" },
+          h("div", { class: "stat" }, h("b", { text: fmtDur(c.total) }), h("span", { text: "total with breaks" })),
+          h("div", { class: "stat" }, h("b", { text: c.needed }), h("span", { text: c.needed === 1 ? "chunk" : "chunks" })),
+          h("div", { class: "stat" }, h("b", { text: fmtTime(Date.now() + c.total * 60000) }), h("span", { text: "finish if you start now" }))),
+        h("div", { class: "formula", text: `${c.variable ? `${c.assignedMin} focus (${c.n} chunks)` : `${c.needed} × ${c.chunk} focus`} + ${c.shorts} × ${int(draft.shortBreak, 0)} short + ${c.longs} × ${int(draft.longBreak, 0)} long = ${c.total} min` }));
+    }
+
+    const am = $("#assign-msg"); am.replaceChildren();
+    if (c.variable) {
+      const diff = c.work - c.assignedMin;
+      if (!c.lensOk) am.append(h("div", { class: "msg warn", text: "Give every task a chunk length above 0." }));
+      else if (diff === 0 && c.n > 0) am.append(h("div", { class: "msg ok", text: `All ${c.work} min assigned in ${c.n} chunks` }));
+      else if (c.n > 0) am.append(h("div", { class: "msg warn" }, diff > 0 ? `${c.assignedMin} of ${c.work} min assigned · ${diff} min left` : `${-diff} min over (${c.assignedMin} of ${c.work})`,
+        h("button", { class: "btn small", type: "button", text: `Set focus time to ${c.assignedMin} min`, onclick: () => { draft.work = c.assignedMin; F.work.value = c.assignedMin; markDirty(); } })));
+    } else if (c.multiple) {
+      const diff = c.needed - c.assigned;
+      if (diff === 0) am.append(h("div", { class: "msg ok", text: `All ${c.needed} chunks assigned` }));
+      else {
+        const last = draft.tasks[draft.tasks.length - 1];
+        const canFix = diff > 0 || int(last.chunks, 0) + diff >= 0;
+        am.append(h("div", { class: "msg warn" }, diff > 0 ? `${c.assigned} of ${c.needed} chunks assigned · ${diff} left` : `${-diff} too many chunks (${c.assigned} of ${c.needed})`,
+          canFix ? h("button", { class: "btn small", type: "button", text: diff > 0 ? `Add ${diff} to last row` : `Remove ${-diff} from last row`,
+            onclick: () => { last.chunks = int(last.chunks, 0) + diff; renderTasks(); markDirty(); } }) : null));
+      }
+    }
+
+    const saved = draft.id && sessions[draft.id];
+    const badge = $("#s-badge");
+    badge.hidden = false;
+    if (draft.example) { badge.textContent = "Example"; badge.className = "badge"; }
+    else if (!saved) { badge.textContent = "Not saved"; badge.className = "badge"; }
+    else if (dirty) { badge.textContent = "Unsaved changes"; badge.className = "badge"; }
+    else { badge.textContent = "Saved"; badge.className = "badge saved"; }
+    $("#delete").hidden = !saved; resetDeleteBtn();
+
+    const q = c.valid ? buildQueue(draft) : null;
+    const p = saved && q && !dirty && sessions[draft.id].progress && sessions[draft.id].progress.sig === sigOf(q, draft) ? sessions[draft.id].progress : null;
+    const build = $("#build");
+    build.disabled = !c.valid;
+    build.textContent = p && p.index > 0 && p.index < q.length ? "Resume timer →" : "Build queue →";
+    $("#tab-run").disabled = !c.valid;
+  }
+
+  function saveDraft() {
+    if (!draft.id) draft.id = newId();
+    draft.example = false;
+    const prev = sessions[draft.id];
+    const s = clone(draft); s.updatedAt = Date.now();
+    const q = calc(s).valid ? buildQueue(s) : [];
+    s.progress = prev && prev.progress && prev.progress.sig === sigOf(q, s) ? prev.progress : null;
+    if (!s.name.trim()) { s.name = "Session " + new Date().toLocaleDateString([], { month: "short", day: "numeric" }); draft.name = s.name; F.name.value = s.name; }
+    dirty = false; persist(s); refreshPlan();
+  }
+  $("#save").addEventListener("click", saveDraft);
+
+  let delArmed = false, delTimer = null;
+  function resetDeleteBtn() { delArmed = false; clearTimeout(delTimer); $("#delete").textContent = "Delete"; }
+  $("#delete").addEventListener("click", () => {
+    if (!delArmed) { delArmed = true; $("#delete").textContent = "Click again to delete"; delTimer = setTimeout(resetDeleteBtn, 4000); return; }
+    const id = draft.id; stopRun(false); removeSession(id); draft = blank(); dirty = false; fillFields(); showView("plan");
+  });
+
+  $("#new-session").addEventListener("click", () => { stopRun(true); draft = blank(); dirty = false; fillFields(); showView("plan"); renderSessions(); F.name.focus(); });
+
+  function openSession(id) {
+    if (run.sessionId && run.sessionId !== id) stopRun(true);
+    draft = clone(sessions[id]); dirty = false; fillFields(); renderSessions();
+    showView(run.sessionId === id ? "run" : "plan");
+  }
+
+  // ---------- Run view ----------
+  const run = { sessionId: null, queue: [], tasks: [], picks: [], variable: false, chunk: 25, carry: 0, sig: "", index: 0, remaining: 0, running: false, endAt: 0, tick: null, savedKey: "", startAfterPick: false };
+  const cur = () => run.queue[run.index];
+  const needsPick = () => { const b = cur(); return !!b && b.type === "work" && run.picks[b.slot] == null; };
+  const leftFor = (ti) => int(run.tasks[ti].chunks, 0) - run.picks.filter((p) => p === ti).length;
+  const partOf = (b) => { const ti = run.picks[b.slot]; let n = 0; for (let k = 0; k <= b.slot; k++) if (run.picks[k] === ti) n++; return [n, int(run.tasks[ti].chunks, 0)]; };
+  const lenT = (t) => run.variable ? Math.max(1, int(t.len, run.chunk)) : run.chunk;
+  // Expected length of a focus chunk whose task isn't chosen yet: the average of the chunks still left.
+  function estLen() { let m = 0, c = 0; run.tasks.forEach((t, i) => { const l = leftFor(i); if (l > 0) { m += l * lenT(t); c += l; } }); return c ? Math.round(m / c) : run.chunk; }
+  function bMin(b) { if (b.type !== "work" || !run.variable) return b.min; const ti = run.picks[b.slot]; return ti == null ? estLen() : lenT(run.tasks[ti]); }
+  const isEst = (b) => run.variable && b.type === "work" && run.picks[b.slot] == null;
+  function blockName(b) {
+    if (b.type !== "work") return b.label;
+    const ti = run.picks[b.slot]; return ti == null ? "Your pick" : taskName(run.tasks[ti]);
+  }
+  // If only one task still has chunks left, there is nothing to choose.
+  function autoPick() {
+    if (!needsPick()) return;
+    const open = run.tasks.map((t, i) => i).filter((i) => leftFor(i) > 0);
+    if (open.length === 1) { run.picks[cur().slot] = open[0]; run.remaining = bMin(cur()) * 60; run.carry = 0; }
+  }
+  function pick(ti) {
+    const b = cur(); if (!b || b.type !== "work" || leftFor(ti) <= 0) return;
+    if (run.running) run.remaining = Math.max(0, (run.endAt - Date.now()) / 1000);
+    run.picks[b.slot] = ti;
+    // A chunk's length comes from the task picked for it; time already spent (after "Change task") carries over.
+    run.remaining = Math.max(1, bMin(b) * 60 - run.carry); run.carry = 0;
+    if (run.running) run.endAt = Date.now() + run.remaining * 1000;
+    const go = run.startAfterPick; run.startAfterPick = false;
+    saveProgress();
+    if (go && !run.running) play(); else renderRun();
+  }
+  let audio = null, wake = null;
+
+  function startRunFor(s) {
+    if (run.running) pause(false);
+    const q = buildQueue(s); const sig = sigOf(q, s);
+    run.sessionId = s.id; run.queue = q; run.sig = sig; run.tasks = clone(s.tasks); run.startAfterPick = false;
+    run.variable = !!s.variable; run.chunk = Math.max(1, int(s.chunk, 25)); run.carry = 0;
+    const p = s.progress && s.progress.sig === sig ? s.progress : null;
+    run.picks = p && Array.isArray(p.picks) ? p.picks.slice() : [];
+    run.index = p ? Math.min(p.index, q.length) : 0;
+    run.remaining = p && run.index < q.length ? Math.min(p.remaining, bMin(q[run.index]) * 60) : (q[run.index] ? bMin(q[run.index]) * 60 : 0);
+    run.running = false; run.savedKey = p ? `${p.index}:${Math.round(p.remaining)}:${JSON.stringify(run.picks)}` : "";
+    autoPick(); renderRun();
+  }
+  $("#build").addEventListener("click", () => { if (dirty || !draft.id || !sessions[draft.id]) saveDraft(); startRunFor(sessions[draft.id]); showView("run"); });
+
+  function saveProgress() {
+    const s = sessions[run.sessionId]; if (!s) return;
+    const key = `${run.index}:${Math.round(run.remaining)}:${JSON.stringify(run.picks)}`; if (key === run.savedKey) return;
+    run.savedKey = key;
+    const next = clone(s); next.progress = { sig: run.sig, index: run.index, remaining: Math.round(run.remaining), picks: run.picks.map((p) => (p == null ? null : p)) }; next.updatedAt = Date.now();
+    persist(next);
+  }
+
+  function chime(kind) {
+    try {
+      if (!audio) return;
+      const notes = kind === "work" ? [523, 659, 784] : kind === "done" ? [784, 659, 523, 392] : [784, 659];
+      notes.forEach((f, i) => {
+        const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.2;
+        o.type = "sine"; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+        o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.65);
+      });
+    } catch {}
+  }
+  async function lockScreen(on) {
+    try {
+      if (on && !wake && navigator.wakeLock) { wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => { wake = null; }); }
+      if (!on && wake) { await wake.release(); wake = null; }
+    } catch { wake = null; }
+  }
+
+  function play() {
+    if (run.index >= run.queue.length) return;
+    if (needsPick()) { run.startAfterPick = true; renderRun(); return; }
+    try { if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === "suspended") audio.resume(); } catch {}
+    run.running = true; run.endAt = Date.now() + run.remaining * 1000;
+    clearInterval(run.tick); run.tick = setInterval(tick, 250); lockScreen(true); renderRun();
+  }
+  function pause(save = true) {
+    if (run.running) { run.remaining = Math.max(0, (run.endAt - Date.now()) / 1000); }
+    run.running = false; clearInterval(run.tick); lockScreen(false);
+    if (save) saveProgress(); renderRun();
+  }
+  function stopRun(save) { if (!run.sessionId) return; pause(save); run.sessionId = null; document.title = "Chunkwise Timer"; }
+
+  function advance(byTimer) {
+    run.index++;
+    if (run.index >= run.queue.length) {
+      run.running = false; clearInterval(run.tick); lockScreen(false); run.remaining = 0;
+      if (byTimer) chime("done"); saveProgress(); renderRun(); return;
+    }
+    run.remaining = bMin(run.queue[run.index]) * 60; run.carry = 0;
+    if (byTimer) chime(run.queue[run.index].type === "work" ? "work" : "break");
+    const auto = $("#auto-next").checked;
+    if (run.running && byTimer && !auto) { run.running = false; clearInterval(run.tick); lockScreen(false); }
+    autoPick();
+    if (needsPick()) {
+      // Hold the clock until a task is chosen; start right after the pick if the timer was running.
+      run.startAfterPick = run.running && (auto || !byTimer);
+      if (run.running) { run.running = false; clearInterval(run.tick); lockScreen(false); }
+    }
+    if (run.running) run.endAt = Date.now() + run.remaining * 1000;
+    saveProgress(); renderRun();
+  }
+  function tick() {
+    if (!run.running) return;
+    run.remaining = Math.max(0, (run.endAt - Date.now()) / 1000);
+    if (run.remaining <= 0) { advance(true); return; }
+    paintClock();
+  }
+
+  $("#start").addEventListener("click", () => {
+    if (run.index >= run.queue.length) return;
+    run.running ? pause() : play();
+  });
+  $("#skip").addEventListener("click", () => { if (run.index < run.queue.length) advance(false); });
+  $("#restart-block").addEventListener("click", () => {
+    if (run.index >= run.queue.length) return;
+    run.remaining = bMin(run.queue[run.index]) * 60; run.carry = 0; if (run.running) run.endAt = Date.now() + run.remaining * 1000;
+    saveProgress(); renderRun();
+  });
+  $("#reset-session").addEventListener("click", () => {
+    pause(false); run.index = 0; run.picks = []; run.startAfterPick = false; run.carry = 0; run.remaining = run.queue[0] ? bMin(run.queue[0]) * 60 : 0; autoPick(); saveProgress(); renderRun();
+  });
+  $("#back-plan").addEventListener("click", () => showView("plan"));
+  $("#change-task").addEventListener("click", () => {
+    const b = cur(); if (!b || b.type !== "work") return;
+    if (run.running) run.remaining = Math.max(0, (run.endAt - Date.now()) / 1000);
+    run.carry = Math.max(0, bMin(b) * 60 - run.remaining);
+    run.picks[b.slot] = null; renderRun();
+  });
+
+  function paintClock() {
+    const b = run.queue[run.index];
+    $("#clock").textContent = b ? fmtClock(Math.ceil(run.remaining)) : "00:00";
+    const seg = document.querySelector(".seg.current .fill");
+    if (seg && b) seg.style.width = (100 * Math.min(1, Math.max(0, 1 - run.remaining / (bMin(b) * 60)))).toFixed(2) + "%";
+    document.title = b ? `${fmtClock(Math.ceil(run.remaining))} · ${blockName(b)}` : "Chunkwise Timer";
+    paintTimes();
+  }
+  let lastTimesKey = "";
+  function paintTimes() {
+    const now = Date.now(); let t = now + (run.index < run.queue.length ? run.remaining * 1000 : 0);
+    const key = Math.floor(t / 60000) + ":" + run.index + ":" + run.running; if (key === lastTimesKey) return; lastTimesKey = key;
+    const rows = document.querySelectorAll("#queue .q");
+    run.queue.forEach((b, i) => {
+      const el = rows[i] && rows[i].querySelector(".t"); if (!el) return;
+      if (i < run.index) el.textContent = "done";
+      else if (i === run.index) el.textContent = run.running ? "now" : "next";
+      else { el.textContent = fmtTime(t); t += bMin(b) * 60000; }
+    });
+    $("#ends").textContent = run.index < run.queue.length ? `Ends around ${fmtTime(t)}${run.running ? "" : " if you start now"}` : "Session complete";
+  }
+
+  function renderRun() {
+    const q = run.queue, b = q[run.index];
+    const kind = $("#now-kind"), work = q.filter((x) => x.type === "work");
+    if (!b) {
+      kind.className = "now-kind k-done"; kind.textContent = "Session complete";
+      $("#now-label").textContent = `${work.length} chunks · ${fmtDur(work.filter((x) => run.picks[x.slot] != null).reduce((a, x) => a + bMin(x), 0))} of focus done`;
+    } else if (b.type === "work") {
+      kind.className = "now-kind k-work"; kind.textContent = `Focus · chunk ${b.slot + 1} of ${work.length}`;
+      if (needsPick()) $("#now-label").textContent = "What will you work on?";
+      else { const [p, of] = partOf(b); $("#now-label").textContent = of > 1 ? `${blockName(b)} (${p}/${of})` : blockName(b); }
+    } else {
+      kind.className = `now-kind k-${b.type}`; kind.textContent = b.label;
+      const nx = q.slice(run.index + 1).find((x) => x.type === "work");
+      $("#now-label").textContent = nx ? (run.picks[nx.slot] == null ? "Up next: you choose the task" : `Up next: ${blockName(nx)}`) : "Last break";
+    }
+
+    // Task picker for the current focus chunk
+    const pk = $("#picker"); pk.replaceChildren();
+    const showPicker = needsPick();
+    pk.hidden = !showPicker;
+    if (showPicker) {
+      const open = run.tasks.map((t, i) => [t, i]).filter(([, i]) => leftFor(i) > 0);
+      pk.append(h("p", { class: "picker-note", text: open.length ? (run.startAfterPick ? "Pick a task and the chunk starts." : "Pick a task for this chunk.") : "Every task's chunks are used up. Skip this chunk or restart the session." }));
+      pk.append(h("div", { class: "picker-opts" }, open.map(([t, i]) => {
+        const left = leftFor(i);
+        return h("button", { class: "pick", type: "button", onclick: () => pick(i) },
+          h("span", { class: "pick-nm", text: taskName(t) }),
+          h("span", { class: "pick-left", text: `${left} of ${int(t.chunks, 0)} left${run.variable ? ` · ${lenT(t)} min` : ""}` }));
+      })));
+    }
+    const chg = $("#change-task");
+    chg.hidden = !(b && b.type === "work" && !showPicker && run.tasks.filter((t, i) => leftFor(i) > 0 || run.picks[b.slot] === i).length > 1);
+
+    const start = $("#start");
+    start.textContent = run.running ? "Pause" : (b && run.remaining < bMin(b) * 60 - 1 ? "Resume" : "Start");
+    start.disabled = !b || (showPicker && !run.running); $("#skip").disabled = !b; $("#restart-block").disabled = !b;
+
+    const tl = $("#timeline"); tl.replaceChildren();
+    q.forEach((x, i) => { const xm = bMin(x); tl.append(h("button", { class: `seg ${x.type}${i < run.index ? " done" : ""}${i === run.index ? " current" : ""}`, type: "button",
+      style: `flex: ${xm} 1 0`, title: `${blockName(x)} · ${isEst(x) ? "~" : ""}${xm} min`, "aria-label": `Jump to ${blockName(x)}, ${xm} minutes`,
+      onclick: () => { const was = run.running; run.index = i; run.carry = 0; run.remaining = bMin(x) * 60; autoPick();
+        if (needsPick() && was) { pause(false); run.startAfterPick = true; }
+        if (run.running) run.endAt = Date.now() + run.remaining * 1000; saveProgress(); renderRun(); } },
+      h("span", { class: "fill" }))); });
+
+    const ql = $("#queue"); ql.replaceChildren();
+    q.forEach((x, i) => ql.append(h("li", { class: `q ${x.type}${x.type !== "work" ? " break" : ""}${i < run.index ? " done" : ""}${i === run.index ? " current" : ""}` },
+      h("span", { class: "t" }), h("span", { class: "dot" }),
+      x.type === "work" && run.picks[x.slot] == null
+        ? h("span", { class: "lbl unpicked", text: i < run.index ? "Skipped" : "Choose when it starts" })
+        : h("span", { class: "lbl" }, blockName(x), x.type === "work" && partOf(x)[1] > 1 ? h("small", { text: partOf(x).join("/") }) : null),
+      h("span", { class: "d", text: `${isEst(x) ? "~" : ""}${bMin(x)} min` }))));
+    lastTimesKey = ""; paintClock();
+  }
+
+  // ---------- Views ----------
+  function showView(v) {
+    if (v === "run" && (!run.sessionId || run.sessionId !== draft.id || dirty)) {
+      if (!calc(draft).valid) return;
+      if (dirty || !draft.id || !sessions[draft.id]) saveDraft();
+      startRunFor(sessions[draft.id]);
+    }
+    $("#plan-view").hidden = v !== "plan"; $("#run-view").hidden = v !== "run";
+    $("#tab-plan").setAttribute("aria-selected", String(v === "plan")); $("#tab-run").setAttribute("aria-selected", String(v === "run"));
+    if (v === "plan") refreshPlan();
+  }
+  $("#tab-plan").addEventListener("click", () => showView("plan"));
+  $("#tab-run").addEventListener("click", () => showView("run"));
+
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && run.sessionId) { if (run.running) run.remaining = Math.max(0, (run.endAt - Date.now()) / 1000); saveProgress(); } else if (run.running) lockScreen(true); });
+  document.addEventListener("keydown", (e) => {
+    if (e.code !== "Space" || $("#run-view").hidden) return;
+    const tag = (e.target.tagName || "").toLowerCase(); if (tag === "input" || tag === "button") return;
+    e.preventDefault(); $("#start").click();
+  });
+
+  fillFields(); renderSessions();
+})();
+</script>
+
+</body></html>
